@@ -1,0 +1,2438 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>APSED V6S — A Personal Life Operating System · 北辰秩序</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@300;400;500&family=Noto+Sans+SC:wght@300;400;500;700;900&family=Noto+Serif+SC:wght@300;400;600;700;900&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ==========================================================================
+       1. DESIGN TOKENS & PAPER-EDITORIAL VARIABLES
+       ========================================================================== */
+    :root {
+      --paper: #f1ede4;
+      --paper-warm: #e8e1d3;
+      --paper-card: #f7f4ec;
+      --ink: #121417;
+      --ink-soft: #3a3f47;
+      --ink-muted: #767a80;
+      --polaris: #386894;
+      --polaris-bright: #5c94c7;
+      --polaris-deep: #182b3d;
+      --ochre: #d19b3e;
+      --ochre-glow: #e8bf68;
+      --verdant: #476652;
+      --crimson: #b83b2e;
+      --hairline: rgba(18, 20, 23, 0.16);
+      --hairline-light: rgba(241, 237, 228, 0.18);
+
+      --font-display: 'Anton', 'Noto Sans SC', sans-serif;
+      --font-serif-cn: 'Noto Serif SC', 'Instrument Serif', serif;
+      --font-sans-cn: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-editorial: 'Instrument Serif', 'Noto Serif SC', serif;
+      --font-mono: 'JetBrains Mono', monospace;
+
+      --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* ==========================================================================
+       2. RESET & BASE CANVAS
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--ink);
+      color: var(--ink);
+      font-family: var(--font-sans-cn);
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      background-color: var(--paper);
+      overflow-x: hidden;
+      cursor: none;
+    }
+
+    @media (hover: none) and (pointer: coarse) {
+      body { cursor: auto; }
+      .cursor-dot, .cursor-ring { display: none !important; }
+    }
+
+    ::selection {
+      background: var(--polaris);
+      color: var(--paper);
+    }
+
+    /* Paper Grain Overlay (from poster & collage references) */
+    .paper-grain {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9000;
+      opacity: 0.055;
+      mix-blend-mode: multiply;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    /* ==========================================================================
+       3. CUSTOM MAGNETIC CURSOR (MOUSE FOLLOW SYSTEM)
+       ========================================================================== */
+    .cursor-dot {
+      position: fixed;
+      top: 0; left: 0;
+      width: 7px; height: 7px;
+      background: var(--polaris);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 10000;
+      transform: translate(-50%, -50%);
+      transition: width 0.25s var(--ease-expo), height 0.25s var(--ease-expo), background-color 0.25s ease;
+    }
+
+    .cursor-ring {
+      position: fixed;
+      top: 0; left: 0;
+      width: 38px; height: 38px;
+      border: 1px solid rgba(56, 104, 148, 0.55);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 9999;
+      transform: translate(-50%, -50%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: width 0.35s var(--ease-expo), height 0.35s var(--ease-expo), border-color 0.3s ease, background-color 0.3s ease;
+      backdrop-filter: invert(0);
+    }
+
+    .cursor-label {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      color: var(--paper);
+      opacity: 0;
+      transform: scale(0.8);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    body.cursor-active .cursor-dot {
+      width: 4px; height: 4px;
+      background: var(--paper);
+    }
+
+    body.cursor-active .cursor-ring {
+      width: 68px; height: 68px;
+      background: rgba(18, 20, 23, 0.85);
+      border-color: var(--ochre);
+    }
+
+    body.cursor-active .cursor-label {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    body.cursor-light .cursor-ring {
+      border-color: rgba(241, 237, 228, 0.5);
+    }
+
+    /* ==========================================================================
+       4. ENTRANCE PRELOADER & CURTAIN
+       ========================================================================== */
+    .preloader {
+      position: fixed;
+      inset: 0;
+      z-index: 9990;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 2.5rem clamp(1.5rem, 4vw, 4rem);
+      background: var(--ink);
+      color: var(--paper);
+      transition: clip-path 1.15s var(--ease-expo), visibility 1.15s;
+      clip-path: inset(0 0 0 0);
+    }
+
+    .preloader.is-done {
+      clip-path: inset(0 0 100% 0);
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .preloader-top, .preloader-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(241, 237, 228, 0.65);
+    }
+
+    .preloader-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.5rem;
+      text-align: center;
+    }
+
+    .preloader-star {
+      width: 54px;
+      height: 54px;
+      animation: spinSlow 8s linear infinite;
+    }
+
+    .preloader-counter {
+      font-family: var(--font-display);
+      font-size: clamp(4rem, 11vw, 8.5rem);
+      line-height: 0.9;
+      letter-spacing: 0.04em;
+      color: var(--paper);
+    }
+
+    .preloader-bar-wrap {
+      width: min(320px, 72vw);
+      height: 1px;
+      background: rgba(241, 237, 228, 0.16);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .preloader-bar {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 0%;
+      background: var(--ochre);
+      transition: width 0.12s linear;
+    }
+
+    @keyframes spinSlow {
+      to { transform: rotate(360deg); }
+    }
+
+    /* ==========================================================================
+       5. FIXED EDITORIAL NAVIGATION & SCROLL PROGRESS
+       ========================================================================== */
+    .scroll-progress {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%;
+      height: 3px;
+      z-index: 8500;
+      background: transparent;
+      pointer-events: none;
+    }
+
+    .scroll-progress-bar {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, var(--polaris), var(--ochre));
+      transform-origin: left;
+      transform: scaleX(0);
+    }
+
+    .floating-nav {
+      position: fixed;
+      top: 1.25rem;
+      left: 50%;
+      transform: translateX(-50%) translateY(-130%);
+      z-index: 8000;
+      display: flex;
+      align-items: center;
+      gap: clamp(0.75rem, 2.2vw, 2rem);
+      padding: 0.55rem 1.35rem;
+      background: rgba(241, 237, 228, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--hairline);
+      border-radius: 999px;
+      box-shadow: 0 12px 32px rgba(18, 20, 23, 0.08);
+      transition: transform 0.65s var(--ease-expo), opacity 0.45s ease;
+      opacity: 0;
+    }
+
+    .floating-nav.is-visible {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    .nav-brand {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      text-decoration: none;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: clamp(0.65rem, 1.8vw, 1.5rem);
+      list-style: none;
+    }
+
+    .nav-links a {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-soft);
+      text-decoration: none;
+      position: relative;
+      padding: 0.2rem 0;
+      transition: color 0.25s ease;
+    }
+
+    .nav-links a::after {
+      content: "";
+      position: absolute;
+      bottom: 0; left: 0;
+      width: 100%; height: 1px;
+      background: var(--polaris);
+      transform: scaleX(0);
+      transform-origin: right;
+      transition: transform 0.35s var(--ease-expo);
+    }
+
+    .nav-links a:hover, .nav-links a.active {
+      color: var(--polaris);
+    }
+
+    .nav-links a:hover::after, .nav-links a.active::after {
+      transform: scaleX(1);
+      transform-origin: left;
+    }
+
+    @media (max-width: 680px) {
+      .nav-links { display: none; }
+    }
+
+    /* ==========================================================================
+       6. TOP PARALLAX SCROLLING SHOWCASE HERO (#hero-showcase)
+       Inspired by 'northern', 'MT. FUJI', 'LAKE COMO', and Swiss Posters
+       ========================================================================== */
+    .hero-showcase {
+      position: relative;
+      height: 150vh; /* Extra scroll room for genuine parallax travel */
+      background: var(--paper);
+      color: var(--ink);
+      overflow: hidden;
+    }
+
+    .hero-sticky {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      width: 100%;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: clamp(1rem, 2.5vw, 2rem) clamp(1.2rem, 3.5vw, 3.5rem);
+    }
+
+    /* Top 'northern'-style Swiss Header Bar */
+    .hero-meta-header {
+      position: relative;
+      z-index: 30;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: start;
+      gap: 1rem;
+      padding-bottom: 0.9rem;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .polaris-emblem {
+      width: clamp(34px, 4vw, 48px);
+      height: clamp(34px, 4vw, 48px);
+      color: var(--polaris);
+      transition: transform 0.6s var(--ease-expo);
+      cursor: pointer;
+    }
+
+    .polaris-emblem:hover {
+      transform: rotate(90deg) scale(1.1);
+    }
+
+    .hero-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.75rem 1.5rem;
+      align-items: center;
+      padding-top: 0.2rem;
+    }
+
+    .meta-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+
+    .meta-k {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+
+    .meta-v {
+      font-family: var(--font-mono);
+      font-size: clamp(10px, 1.05vw, 12px);
+      color: var(--ink);
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    @media (max-width: 780px) {
+      .hero-meta-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 0.45rem 0.75rem;
+      }
+    }
+
+    /* Multi-Layer Parallax Frame (Poster-Canvas Hybrid) */
+    .hero-stage {
+      position: relative;
+      flex: 1;
+      margin: clamp(0.75rem, 1.8vh, 1.35rem) 0;
+      border: 1px solid var(--hairline);
+      background: linear-gradient(180deg, #e9e4d9 0%, #c8d6e2 38%, #5e84a8 72%, #1d3247 100%);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+
+    /* Layer 0: Interactive Polaris Starfield Canvas */
+    #polaris-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      pointer-events: none;
+      opacity: 0.85;
+    }
+
+    /* Layer 1: Huge Watermark Ghost Typography */
+    .hero-bg-watermark {
+      position: absolute;
+      top: 6%;
+      left: 50%;
+      transform: translateX(-50%);
+      font-family: var(--font-mono);
+      font-size: clamp(0.65rem, 1vw, 0.85rem);
+      letter-spacing: 0.42em;
+      text-transform: uppercase;
+      color: var(--polaris-deep);
+      opacity: 0.68;
+      z-index: 2;
+      white-space: nowrap;
+      text-align: center;
+    }
+
+    /* Layer 2: Sun / Polaris Zenith Halo */
+    .hero-zenith-orb {
+      position: absolute;
+      top: 14%;
+      right: 14%;
+      width: clamp(90px, 14vw, 190px);
+      height: clamp(90px, 14vw, 190px);
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(246, 224, 175, 0.92) 0%, rgba(232, 191, 104, 0.35) 45%, transparent 72%);
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    /* Layer 3: Giant Display Typography 'APSED' fused into the landscape (like northern/SPAIN) */
+    .hero-giant-title-wrap {
+      position: absolute;
+      top: 15%;
+      left: 0;
+      right: 0;
+      z-index: 5;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .hero-giant-title {
+      font-family: var(--font-display);
+      font-size: clamp(6.5rem, 23vw, 22rem);
+      line-height: 0.78;
+      letter-spacing: -0.02em;
+      color: var(--polaris);
+      text-transform: uppercase;
+      user-select: none;
+      mix-blend-mode: multiply;
+      opacity: 0.92;
+      transform: translateY(105%);
+      transition: transform 1.25s var(--ease-expo);
+    }
+
+    .hero-showcase.is-entered .hero-giant-title {
+      transform: translateY(0%);
+    }
+
+    /* Layer 4: Distant Blue-Ink Mountains (SVG) */
+    .parallax-mountain-back {
+      position: absolute;
+      bottom: -2%;
+      left: -4%;
+      width: 108%;
+      height: 62%;
+      z-index: 6;
+      pointer-events: none;
+    }
+
+    /* Layer 5: Mid-ground Ochre & Verdant Ridge (overlapping APSED bottom like 'SPAIN' / 'northern') */
+    .parallax-mountain-mid {
+      position: absolute;
+      bottom: -4%;
+      left: -5%;
+      width: 110%;
+      height: 48%;
+      z-index: 8;
+      pointer-events: none;
+    }
+
+    /* Layer 6: Foreground Dark Architectural Ridge + Poetic Overlay */
+    .parallax-mountain-front {
+      position: absolute;
+      bottom: -6%;
+      left: -5%;
+      width: 110%;
+      height: 33%;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    /* Hero Stage Foreground Typographic HUD */
+    .hero-stage-hud {
+      position: relative;
+      z-index: 20;
+      padding: clamp(1.2rem, 3vw, 2.6rem);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 2rem;
+      color: var(--paper);
+    }
+
+    .hero-hud-left {
+      max-width: 620px;
+    }
+
+    .hero-badge-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.85rem;
+    }
+
+    .hero-pill {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      padding: 0.32rem 0.72rem;
+      border: 1px solid rgba(241, 237, 228, 0.38);
+      background: rgba(18, 20, 23, 0.45);
+      backdrop-filter: blur(8px);
+      color: var(--ochre-glow);
+    }
+
+    .hero-version-tag {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      letter-spacing: 0.14em;
+      color: rgba(241, 237, 228, 0.78);
+    }
+
+    .hero-subtitle-cn {
+      font-family: var(--font-serif-cn);
+      font-size: clamp(1.45rem, 3.2vw, 2.6rem);
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.45rem;
+      text-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .hero-subtitle-en {
+      font-family: var(--font-editorial);
+      font-style: italic;
+      font-size: clamp(1.05rem, 1.8vw, 1.45rem);
+      color: rgba(241, 237, 228, 0.88);
+      letter-spacing: 0.02em;
+    }
+
+    .hero-hud-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0.8rem;
+      text-align: right;
+    }
+
+    .vertical-seal {
+      writing-mode: vertical-rl;
+      font-family: var(--font-serif-cn);
+      font-size: 13px;
+      letter-spacing: 0.3em;
+      color: var(--paper);
+      padding: 0.6rem 0.35rem;
+      border: 1px solid rgba(241, 237, 228, 0.45);
+      background: rgba(184, 59, 46, 0.72);
+    }
+
+    .hero-bottom-bar {
+      position: relative;
+      z-index: 30;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 0.3rem;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      letter-spacing: 0.12em;
+      color: var(--ink-soft);
+    }
+
+    .barcode-svg {
+      height: 20px;
+      width: 110px;
+      opacity: 0.75;
+    }
+
+    .scroll-cue {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      text-transform: uppercase;
+      font-weight: 500;
+      color: var(--polaris);
+    }
+
+    .scroll-cue-line {
+      width: 36px;
+      height: 1px;
+      background: var(--polaris);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .scroll-cue-line::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--ochre);
+      transform: translateX(-100%);
+      animation: cueSlide 2s var(--ease-expo) infinite;
+    }
+
+    @keyframes cueSlide {
+      0% { transform: translateX(-100%); }
+      50% { transform: translateX(0); }
+      100% { transform: translateX(100%); }
+    }
+
+    /* ==========================================================================
+       7. SECTION 01: EDITORIAL SPREAD + TORN PAPER LIGHT COLLAGE
+       Inspired by Image 1 (Magazine Grid) & Image 3 (Torn Paper Sunlight)
+       ========================================================================== */
+    .editorial-spread {
+      position: relative;
+      background: var(--paper);
+      border-top: 1px solid var(--hairline);
+      padding: clamp(4rem, 9vw, 8.5rem) clamp(1.2rem, 4vw, 4rem);
+      overflow: hidden;
+    }
+
+    .spread-header-strip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 1rem;
+      margin-bottom: clamp(2rem, 4vw, 3.5rem);
+      border-bottom: 1px solid var(--hairline);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+
+    .spread-grid {
+      display: grid;
+      grid-template-columns: 52px minmax(0, 1.05fr) minmax(0, 1.15fr);
+      gap: clamp(1.5rem, 3.5vw, 4rem);
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .spread-grid {
+        grid-template-columns: 1fr;
+      }
+      .spread-vertical-rail {
+        display: none;
+      }
+    }
+
+    /* Left Vertical Rail (from Magazine Reference) */
+    .spread-vertical-rail {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2rem;
+      padding-top: 0.5rem;
+    }
+
+    .rail-num {
+      font-family: var(--font-display);
+      font-size: 3.4rem;
+      line-height: 0.85;
+      color: var(--ink);
+    }
+
+    .rail-text {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+
+    /* Left Column: Torn-Paper Sunlight Collage + Featured Verse */
+    .collage-column {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 1.75rem;
+    }
+
+    .torn-collage-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 5;
+      background: #eae4d7;
+      border: 1px solid var(--hairline);
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(18, 20, 23, 0.08);
+    }
+
+    /* Sky & Warm Sunlight Wall inside the Torn Window */
+    .torn-inner-world {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(155deg, #2d72b2 0%, #5ca2d6 34%, #e5b74c 48%, #c98e2b 100%);
+      overflow: hidden;
+    }
+
+    /* Animated tree branches & golden shadow inside torn window */
+    .sunlight-shadow-svg {
+      position: absolute;
+      inset: -6%;
+      width: 112%;
+      height: 112%;
+      transition: transform 0.2s ease-out;
+    }
+
+    /* Jagged Torn Paper Mask Layer on top */
+    .torn-paper-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    .collage-typewriter {
+      position: absolute;
+      top: 32%;
+      left: 7%;
+      z-index: 6;
+      font-family: var(--font-mono);
+      font-size: clamp(9.5px, 1vw, 11.5px);
+      line-height: 1.6;
+      color: var(--ink-soft);
+      max-width: 42%;
+    }
+
+    .collage-quote-card {
+      position: relative;
+      padding: 1.75rem 2rem;
+      background: var(--paper-card);
+      border: 1px solid var(--hairline);
+      border-left: 4px solid var(--polaris);
+    }
+
+    .collage-quote-cn {
+      font-family: var(--font-serif-cn);
+      font-size: clamp(1.5rem, 2.7vw, 2.25rem);
+      font-weight: 700;
+      line-height: 1.35;
+      color: var(--ink);
+      letter-spacing: 0.04em;
+    }
+
+    .collage-quote-meta {
+      margin-top: 0.85rem;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* Right Column: Magazine Preface Prose */
+    .preface-column {
+      display: flex;
+      flex-direction: column;
+      gap: 2rem;
+      padding-top: 0.4rem;
+    }
+
+    .preface-kicker {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.18em;
+      color: var(--polaris);
+      text-transform: uppercase;
+    }
+
+    .preface-kicker-line {
+      flex: 1;
+      height: 1px;
+      background: var(--hairline);
+    }
+
+    .preface-title {
+      font-family: var(--font-serif-cn);
+      font-size: clamp(2.1rem, 4.2vw, 3.6rem);
+      font-weight: 900;
+      line-height: 1.15;
+      letter-spacing: 0.02em;
+      color: var(--ink);
+    }
+
+    .preface-title span {
+      font-family: var(--font-editorial);
+      font-style: italic;
+      font-weight: 400;
+      color: var(--polaris);
+    }
+
+    /* Scroll-Illuminated Verse Container */
+    .preface-prose {
+      display: flex;
+      flex-direction: column;
+      gap: 1.75rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--hairline);
+    }
+
+    .verse-block {
+      font-family: var(--font-serif-cn);
+      font-size: clamp(1.08rem, 1.45vw, 1.32rem);
+      line-height: 1.95;
+      color: var(--ink);
+      opacity: 0.25;
+      transform: translateY(14px);
+      transition: opacity 0.8s var(--ease-expo), transform 0.8s var(--ease-expo);
+    }
+
+    .verse-block.is-lit {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .verse-lead {
+      font-size: clamp(1.35rem, 2vw, 1.75rem);
+      font-weight: 700;
+      color: var(--ink);
+      letter-spacing: 0.04em;
+    }
+
+    .highlight-anchor {
+      position: relative;
+      display: inline-block;
+      color: var(--polaris-deep);
+      font-weight: 700;
+      padding: 0 0.2em;
+      transition: color 0.3s ease;
+    }
+
+    .highlight-anchor::after {
+      content: "";
+      position: absolute;
+      left: 0; right: 0; bottom: 0.15em;
+      height: 30%;
+      background: rgba(209, 155, 62, 0.35);
+      z-index: -1;
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform 0.65s var(--ease-expo);
+    }
+
+    .verse-block.is-lit .highlight-anchor::after {
+      transform: scaleX(1);
+    }
+
+    /* Editorial Pull-Quote Box (Magazine Style) */
+    .editorial-callout {
+      margin-top: 0.5rem;
+      padding: 1.65rem 2rem;
+      background: var(--ink);
+      color: var(--paper);
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 1.5rem;
+      align-items: center;
+    }
+
+    .callout-mark {
+      font-family: var(--font-editorial);
+      font-size: 4rem;
+      line-height: 0.6;
+      color: var(--ochre);
+    }
+
+    .callout-text {
+      font-family: var(--font-serif-cn);
+      font-size: clamp(1.1rem, 1.6vw, 1.38rem);
+      line-height: 1.7;
+      letter-spacing: 0.03em;
+    }
+
+    /* ==========================================================================
+       8. SECTION 02: POSTER TRIPTYCH WALL (3D MOUSE TILT + PARALLAX)
+       Inspired by Image 2 (SPAIN/SUBWAY/DREAM) & Image 5 (TOKYO/JAPAN/悠悠入夏)
+       ========================================================================== */
+    .poster-gallery-section {
+      position: relative;
+      background: var(--ink);
+      color: var(--paper);
+      padding: clamp(4.5rem, 9vw, 8rem) clamp(1.2rem, 4vw, 4rem);
+      overflow: hidden;
+    }
+
+    /* Ambient Mouse-follow radial spotlight */
+    .gallery-spotlight {
+      position: absolute;
+      width: 650px;
+      height: 650px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(56, 104, 148, 0.22) 0%, rgba(209, 155, 62, 0.08) 40%, transparent 70%);
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      z-index: 1;
+      transition: opacity 0.4s ease;
+    }
+
+    .section-top-bar {
+      position: relative;
+      z-index: 3;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 1.5rem;
+      padding-bottom: 1.5rem;
+      margin-bottom: clamp(2.5rem, 5vw, 4rem);
+      border-bottom: 1px solid var(--hairline-light);
+    }
+
+    .section-heading-dark {
+      font-family: var(--font-serif-cn);
+      font-size: clamp(1.9rem, 3.8vw, 3.2rem);
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .section-heading-sub {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--ochre-glow);
+      margin-bottom: 0.5rem;
+    }
+
+    .poster-grid {
+      position: relative;
+      z-index: 3;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: clamp(1.5rem, 3vw, 2.5rem);
+      perspective: 1400px;
+    }
+
+    @media (max-width: 920px) {
+      .poster-grid {
+        grid-template-columns: 1fr;
+        max-width: 480px;
+        margin: 0 auto;
+      }
+    }
+
+    .poster-card {
+      position: relative;
+      aspect-ratio: 3 / 4.2;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      border: 1px solid rgba(241, 237, 228, 0.14);
+      transform-style: preserve-3d;
+      transition: transform 0.35s var(--ease-expo), border-color 0.35s ease;
+      cursor: pointer;
+    }
+
+    .poster-card:hover {
+      border-color: var(--ochre);
+    }
+
+    /* Poster A: Neo-Oriental Deep Verdant / Ink (悠悠入夏 + JAPAN style) */
+    .poster-a {
+      background: linear-gradient(170deg, #1b2824 0%, #101514 65%, #090b0c 100%);
+      color: var(--paper);
+    }
+
+    /* Poster B: Celestial Polaris Blueprint (northern + MT. FUJI style) */
+    .poster-b {
+      background: linear-gradient(180deg, #e9e4d9 0%, #d8e2ea 52%, #29527a 100%);
+      color: var(--ink);
+    }
+
+    /* Poster C: Plaster Ochre & Crimson Seal (Twilight + Collage style) */
+    .poster-c {
+      background: linear-gradient(160deg, #f0e7d5 0%, #e0c389 55%, #b83b2e 120%);
+      color: var(--ink);
+    }
+
+    .poster-top-meta {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      opacity: 0.72;
+      transform: translateZ(20px);
+    }
+
+    .poster-artwork {
+      position: relative;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 1rem 0;
+      transform: translateZ(35px);
+    }
+
+    .poster-giant-word {
+      font-family: var(--font-display);
+      font-size: clamp(4.2rem, 6.5vw, 6.2rem);
+      line-height: 0.85;
+      letter-spacing: -0.02em;
+      text-transform: uppercase;
+      user-select: none;
+    }
+
+    .poster-vertical-cn {
+      writing-mode: vertical-rl;
+      font-family: var(--font-serif-cn);
+      font-size: clamp(1.7rem, 2.5vw, 2.35rem);
+      font-weight: 700;
+      letter-spacing: 0.28em;
+    }
+
+    .poster-footer {
+      border-top: 1px solid currentColor;
+      padding-top: 0.85rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 1rem;
+      transform: translateZ(25px);
+    }
+
+    .poster-caption {
+      font-family: var(--font-serif-cn);
+      font-size: 0.92rem;
+      line-height: 1.5;
+      font-weight: 600;
+    }
+
+    .poster-code {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      opacity: 0.7;
+    }
+
+    /* ==========================================================================
+       9. SECTION 03: THE ARCHITECTURE OF ORDER (INTERACTIVE TRANSITION STAGE)
+       "它始于一张课表，终于一整个人生。由时间的调度，到精力的守护；
+        由情绪的安放，到财富的积累；再到对技术、世界与未来的远眺。"
+       ========================================================================== */
+    .architecture-section {
+      position: relative;
+      background: var(--paper);
+      color: var(--ink);
+      padding: clamp(4.5rem, 9vw, 8.5rem) clamp(1.2rem, 4vw, 4rem);
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .arch-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      gap: clamp(2rem, 5vw, 5rem);
+      align-items: start;
+    }
+
+    @media (max-width: 920px) {
+      .arch-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .arch-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .arch-item {
+      position: relative;
+      padding: 1.65rem 1.25rem;
+      border-top: 1px solid var(--hairline);
+      display: grid;
+      grid-template-columns: 56px 1fr auto;
+      align-items: center;
+      gap: 1.25rem;
+      cursor: pointer;
+      transition: background-color 0.4s var(--ease-expo), padding-left 0.45s var(--ease-expo);
+    }
+
+    .arch-item:last-child {
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .arch-item::before {
+      content: "";
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 3px;
+      background: var(--polaris);
+      transform: scaleY(0);
+      transition: transform 0.4s var(--ease-expo);
+    }
+
+    .arch-item:hover, .arch-item.is-active {
+      background: rgba(56, 104, 148, 0.06);
+      padding-left: 1.85rem;
+    }
+
+    .arch-item.is-active::before {
+      transform: scaleY(1);
+    }
+
+    .arch-index {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.14em;
+      color: var(--ink-muted);
+      transition: color 0.3s ease;
+    }
+
+    .arch-item.is-active .arch-index {
+      color: var(--polaris);
+      font-weight: 500;
+    }
+
+    .arch-title-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .arch-title-cn {
+      font-family: var(--font-serif-cn);
+      font-size: clamp(1.25rem, 2.1vw, 1.7rem);
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .arch-title-en {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+
+    .arch-arrow {
+      font-family: var(--font-mono);
+      font-size: 1.15rem;
+      color: var(--ink-muted);
+      transform: translateX(-6px);
+      opacity: 0.35;
+      transition: transform 0.4s var(--ease-expo), opacity 0.4s ease, color 0.3s ease;
+    }
+
+    .arch-item.is-active .arch-arrow,
+    .arch-item:hover .arch-arrow {
+      transform: translateX(0);
+      opacity: 1;
+      color: var(--polaris);
+    }
+
+    /* Sticky Interactive Preview Monitor */
+    .arch-stage-sticky {
+      position: sticky;
+      top: 6rem;
+    }
+
+    .arch-monitor {
+      position: relative;
+      background: var(--ink);
+      color: var(--paper);
+      padding: clamp(1.75rem, 3.5vw, 3rem);
+      min-height: 490px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border: 1px solid var(--hairline);
+      overflow: hidden;
+      box-shadow: 0 28px 70px rgba(18, 20, 23, 0.14);
+    }
+
+    .arch-monitor-bg-num {
+      position: absolute;
+      right: -0.04em;
+      bottom: -0.15em;
+      font-family: var(--font-display);
+      font-size: clamp(10rem, 18vw, 16rem);
+      line-height: 0.8;
+      color: rgba(241, 237, 228, 0.05);
+      pointer-events: none;
+      transition: transform 0.6s var(--ease-expo), opacity 0.4s ease;
+    }
+
+    .arch-monitor-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      letter-spacing: 0.16em;
+      color: var(--ochre-glow);
+      border-bottom: 1px solid var(--hairline-light);
+      padding-bottom: 1rem;
+    }
+
+    .arch-visual-diagram {
+      position: relative;
+      height: 185px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 1.25rem 0;
+    }
+
+    .arch-diagram-svg {
+      width: 100%;
+      height: 100%;
+      max-width: 340px;
+      transition: transform 0.65s var(--ease-expo), opacity 0.35s ease;
+    }
+
+    .arch-monitor-content {
+      position: relative;
+      z-index: 2;
+      transition: opacity 0.35s ease, transform 0.45s var(--ease-expo);
+    }
+
+    .arch-monitor-content.is-switching {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+
+    .arch-stage-tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.15em;
+      color: var(--polaris-bright);
+      text-transform: uppercase;
+      margin-bottom: 0.45rem;
+    }
+
+    .arch-stage-heading {
+      font-family: var(--font-serif-cn);
+      font-size: clamp(1.65rem, 2.8vw, 2.25rem);
+      font-weight: 700;
+      margin-bottom: 0.75rem;
+    }
+
+    .arch-stage-desc {
+      font-family: var(--font-serif-cn);
+      font-size: 1.02rem;
+      line-height: 1.8;
+      color: rgba(241, 237, 228, 0.82);
+    }
+
+    /* ==========================================================================
+       10. SCROLL MARQUEE & FOOTER EPILOGUE
+       ========================================================================== */
+    .marquee-band {
+      background: var(--polaris-deep);
+      color: var(--paper);
+      padding: 1.15rem 0;
+      overflow: hidden;
+      border-bottom: 1px solid var(--hairline-light);
+      user-select: none;
+    }
+
+    .marquee-track {
+      display: flex;
+      gap: 3rem;
+      white-space: nowrap;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      will-change: transform;
+    }
+
+    .marquee-track span.dot {
+      color: var(--ochre);
+    }
+
+    .epilogue-footer {
+      position: relative;
+      background: var(--ink);
+      color: var(--paper);
+      padding: clamp(5rem, 10vw, 9rem) clamp(1.2rem, 4vw, 4rem) clamp(2.5rem, 4vw, 3.5rem);
+      overflow: hidden;
+    }
+
+    .epilogue-center {
+      max-width: 880px;
+      margin: 0 auto;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.75rem;
+    }
+
+    .epilogue-title {
+      font-family: var(--font-serif-cn);
+      font-size: clamp(2rem, 4.6vw, 4rem);
+      font-weight: 900;
+      line-height: 1.25;
+      letter-spacing: 0.04em;
+    }
+
+    .epilogue-sub {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      letter-spacing: 0.2em;
+      color: rgba(241, 237, 228, 0.65);
+      text-transform: uppercase;
+    }
+
+    .magnetic-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.85rem;
+      padding: 1rem 2.2rem;
+      border: 1px solid rgba(241, 237, 228, 0.35);
+      background: transparent;
+      color: var(--paper);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      text-decoration: none;
+      overflow: hidden;
+      cursor: pointer;
+      transition: color 0.4s ease, border-color 0.4s ease, transform 0.35s var(--ease-expo);
+    }
+
+    .magnetic-btn::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--paper);
+      transform: translateY(101%);
+      transition: transform 0.45s var(--ease-expo);
+      z-index: 0;
+    }
+
+    .magnetic-btn:hover {
+      color: var(--ink);
+      border-color: var(--paper);
+    }
+
+    .magnetic-btn:hover::before {
+      transform: translateY(0);
+    }
+
+    .magnetic-btn span, .magnetic-btn svg {
+      position: relative;
+      z-index: 1;
+    }
+
+    .footer-colophon {
+      margin-top: clamp(4rem, 8vw, 6.5rem);
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--hairline-light);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1rem;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      letter-spacing: 0.14em;
+      color: rgba(241, 237, 228, 0.5);
+      text-transform: uppercase;
+    }
+
+    /* ==========================================================================
+       11. SCROLL REVEAL UTILITIES
+       ========================================================================== */
+    .reveal-up {
+      opacity: 0;
+      transform: translateY(38px);
+      transition: opacity 0.9s var(--ease-expo), transform 0.9s var(--ease-expo);
+    }
+
+    .reveal-up.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .reveal-clip {
+      clip-path: inset(0 0 100% 0);
+      opacity: 0;
+      transform: translateY(18px);
+      transition: clip-path 1.05s var(--ease-expo), opacity 0.8s ease, transform 1.05s var(--ease-expo);
+    }
+
+    .reveal-clip.is-visible {
+      clip-path: inset(0 0 0% 0);
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .draw-stroke {
+      stroke-dasharray: 1200;
+      stroke-dashoffset: 1200;
+      transition: stroke-dashoffset 1.8s var(--ease-expo);
+    }
+
+    .is-visible .draw-stroke,
+    .is-entered .draw-stroke {
+      stroke-dashoffset: 0;
+    }
+  </style>
+</head>
+<body>
+  <!-- Tactile Paper Grain Overlay -->
+  <div class="paper-grain" aria-hidden="true"></div>
+
+  <!-- Custom Magnetic Editorial Cursor -->
+  <div class="cursor-dot" id="cursorDot"></div>
+  <div class="cursor-ring" id="cursorRing">
+    <span class="cursor-label" id="cursorLabel">VIEW</span>
+  </div>
+
+  <!-- Scroll Progress Hairline -->
+  <div class="scroll-progress" aria-hidden="true">
+    <div class="scroll-progress-bar" id="scrollProgressBar"></div>
+  </div>
+
+  <!-- ========================================================================
+       ENTRANCE PRELOADER
+       ======================================================================== -->
+  <div class="preloader" id="preloader">
+    <div class="preloader-top">
+      <span>POLARIS SYSTEMS // EST. 2020.09</span>
+      <span>SYSTEM CALIBRATION</span>
+    </div>
+    <div class="preloader-center">
+      <svg class="preloader-star" viewBox="0 0 100 100" fill="none">
+        <path d="M50 0L56 44L100 50L56 56L50 100L44 56L0 50L44 44L50 0Z" fill="#e8bf68"/>
+        <path d="M50 18L53 47L82 50L53 53L50 82L47 53L18 50L47 47L50 18Z" fill="#f1ede4" opacity="0.6"/>
+      </svg>
+      <div class="preloader-counter" id="preloaderCounter">000</div>
+      <div class="preloader-bar-wrap">
+        <div class="preloader-bar" id="preloaderBar"></div>
+      </div>
+      <span style="font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.2em; opacity: 0.6;">
+        APSED V6S · ADVANCED POLARIS STUDY ENGINE
+      </span>
+    </div>
+    <div class="preloader-bottom">
+      <span>NORTH STAR ORDER</span>
+      <span>INITIATING...</span>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       FLOATING EDITORIAL NAVIGATION
+       ======================================================================== -->
+  <nav class="floating-nav" id="floatingNav" aria-label="Primary Navigation">
+    <a href="#hero-showcase" class="nav-brand" data-cursor="POLARIS">
+      <svg width="16" height="16" viewBox="0 0 100 100" fill="currentColor">
+        <path d="M50 0L57 43L100 50L57 57L50 100L43 57L0 50L43 43L50 0Z"/>
+      </svg>
+      <span>APSED V6S</span>
+    </a>
+    <ul class="nav-links">
+      <li><a href="#hero-showcase" data-cursor="ZENITH">00 / 序幕</a></li>
+      <li><a href="#introduction" data-cursor="READ">01 / 序言</a></li>
+      <li><a href="#manifesto" data-cursor="POSTERS">02 / 秩序</a></li>
+      <li><a href="#architecture" data-cursor="SYSTEM">03 / 演进</a></li>
+    </ul>
+  </nav>
+
+  <!-- ========================================================================
+       TOP PARALLAX SCROLLING SHOWCASE PAGE (#hero-showcase)
+       ======================================================================== -->
+  <header class="hero-showcase" id="hero-showcase">
+    <div class="hero-sticky">
+      <!-- Top Swiss Poster Metadata Bar (Inspired by 'northern') -->
+      <div class="hero-meta-header reveal-up is-visible">
+        <svg class="polaris-emblem magnetic" data-cursor="NORTH" viewBox="0 0 100 100" fill="currentColor">
+          <path d="M50 0L56 42L98 50L56 58L50 100L44 58L2 50L44 42L50 0Z"/>
+          <path d="M18 18L47 45L50 50L45 47L18 18Z" opacity="0.55"/>
+          <path d="M82 18L55 47L50 50L53 45L82 18Z" opacity="0.55"/>
+          <path d="M82 82L53 55L50 50L55 53L82 82Z" opacity="0.55"/>
+          <path d="M18 82L45 53L50 50L47 55L18 82Z" opacity="0.55"/>
+        </svg>
+
+        <div class="hero-meta-grid">
+          <div class="meta-cell">
+            <span class="meta-k">System -</span>
+            <span class="meta-v">Apsed V6S</span>
+          </div>
+          <div class="meta-cell">
+            <span class="meta-k">Core Engine -</span>
+            <span class="meta-v">Polaris Systems</span>
+          </div>
+          <div class="meta-cell">
+            <span class="meta-k">Established -</span>
+            <span class="meta-v">EST. 2020.09</span>
+          </div>
+          <div class="meta-cell">
+            <span class="meta-k">Classification -</span>
+            <span class="meta-v">Life OS · 01</span>
+          </div>
+        </div>
+
+        <svg class="polaris-emblem magnetic" data-cursor="V6S" viewBox="0 0 100 100" fill="currentColor">
+          <path d="M50 0L56 42L98 50L56 58L50 100L44 58L2 50L44 42L50 0Z"/>
+          <circle cx="50" cy="50" r="14" stroke="currentColor" stroke-width="2" fill="none"/>
+        </svg>
+      </div>
+
+      <!-- Central Multi-Layer Parallax Canvas Frame -->
+      <div class="hero-stage" id="heroStage">
+        <!-- Layer 0: Interactive Polaris Starfield -->
+        <canvas id="polaris-canvas"></canvas>
+
+        <!-- Layer 1: Upper Technical Subtitle -->
+        <div class="hero-bg-watermark" data-hero-parallax="0.18">
+          ADVANCED POLARIS STUDY ENGINE DEMONSTRATION
+        </div>
+
+        <!-- Layer 2: Sun / Celestial Zenith Halo -->
+        <div class="hero-zenith-orb" data-hero-parallax="-0.25" data-mouse-parallax="24"></div>
+
+        <!-- Layer 3: Giant Display Word 'APSED' integrated behind mountain peaks -->
+        <div class="hero-giant-title-wrap" data-hero-parallax="0.42" data-mouse-parallax="-14">
+          <div class="hero-giant-title">APSED</div>
+        </div>
+
+        <!-- Layer 4: Distant Misty Ridges (青山层峦) -->
+        <svg class="parallax-mountain-back" data-hero-parallax="0.22" data-mouse-parallax="10" viewBox="0 0 1440 500" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="ridgeBackGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#35628c" stop-opacity="0.92"/>
+              <stop offset="100%" stop-color="#19334c" stop-opacity="0.98"/>
+            </linearGradient>
+          </defs>
+          <path d="M0 320 L180 210 L350 265 L540 120 L740 245 L950 95 L1180 230 L1320 175 L1440 240 L1440 500 L0 500 Z" fill="url(#ridgeBackGrad)"/>
+          <path class="draw-stroke" d="M0 320 L180 210 L350 265 L540 120 L740 245 L950 95 L1180 230 L1320 175 L1440 240" stroke="rgba(241,237,228,0.45)" stroke-width="1.5" fill="none"/>
+        </svg>
+
+        <!-- Layer 5: Mid-Ground Golden-Lit Ridge -->
+        <svg class="parallax-mountain-mid" data-hero-parallax="0.52" data-mouse-parallax="22" viewBox="0 0 1440 420" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="ridgeMidGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#223e4f"/>
+              <stop offset="55%" stop-color="#2c4e48"/>
+              <stop offset="100%" stop-color="#4e694f"/>
+            </linearGradient>
+          </defs>
+          <path d="M0 340 L240 185 L430 275 L680 145 L890 250 L1140 165 L1440 285 L1440 420 L0 420 Z" fill="url(#ridgeMidGrad)"/>
+          <path class="draw-stroke" d="M240 185 L430 275 L680 145 L890 250 L1140 165" stroke="#e8bf68" stroke-width="1.5" stroke-opacity="0.55" fill="none"/>
+        </svg>
+
+        <!-- Layer 6: Foreground Deep Obsidian Ridge -->
+        <svg class="parallax-mountain-front" data-hero-parallax="0.78" data-mouse-parallax="36" viewBox="0 0 1440 320" preserveAspectRatio="none">
+          <path d="M0 240 L290 155 L520 220 L780 130 L1060 215 L1290 140 L1440 190 L1440 320 L0 320 Z" fill="#121417"/>
+        </svg>
+
+        <!-- Foreground Editorial HUD -->
+        <div class="hero-stage-hud" data-hero-parallax="0.12">
+          <div class="hero-hud-left">
+            <div class="hero-badge-row">
+              <span class="hero-pill">APSED V6S</span>
+              <span class="hero-version-tag">POLARIS SYSTEMS · EST. 2020.09</span>
+            </div>
+            <h1 class="hero-subtitle-cn">一套人生的操作系统</h1>
+            <p class="hero-subtitle-en">A Personal Life Operating System — Like Polaris, Unmoving Yet Defining Direction.</p>
+          </div>
+
+          <div class="hero-hud-right">
+            <div class="vertical-seal" aria-hidden="true">北辰秩序</div>
+            <div style="font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.14em; opacity: 0.78;">
+              39°54'N · POLARIS ZENITH
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Poster Barcode & Scroll Prompt -->
+      <div class="hero-bottom-bar">
+        <div style="display: flex; align-items: center; gap: 1rem;">
+          <svg class="barcode-svg" viewBox="0 0 110 20" fill="currentColor" aria-hidden="true">
+            <rect x="0" y="0" width="3" height="20"/><rect x="5" y="0" width="1" height="20"/>
+            <rect x="8" y="0" width="4" height="20"/><rect x="15" y="0" width="2" height="20"/>
+            <rect x="19" y="0" width="1" height="20"/><rect x="23" y="0" width="5" height="20"/>
+            <rect x="30" y="0" width="2" height="20"/><rect x="35" y="0" width="1" height="20"/>
+            <rect x="38" y="0" width="3" height="20"/><rect x="44" y="0" width="4" height="20"/>
+            <rect x="50" y="0" width="1" height="20"/><rect x="54" y="0" width="2" height="20"/>
+            <rect x="59" y="0" width="4" height="20"/><rect x="65" y="0" width="2" height="20"/>
+            <rect x="70" y="0" width="1" height="20"/><rect x="74" y="0" width="3" height="20"/>
+            <rect x="80" y="0" width="5" height="20"/><rect x="87" y="0" width="1" height="20"/>
+            <rect x="91" y="0" width="3" height="20"/><rect x="97" y="0" width="2" height="20"/>
+            <rect x="102" y="0" width="4" height="20"/><rect x="108" y="0" width="2" height="20"/>
+          </svg>
+          <span>NO. V6S // 2020.09 — PRESENT</span>
+        </div>
+
+        <a href="#introduction" class="scroll-cue magnetic" data-cursor="SCROLL" style="text-decoration: none;">
+          <span class="scroll-cue-line"></span>
+          <span>向下滚动探索 · SCROLL TO ENTER</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       SECTION 01: EDITORIAL SPREAD + TORN PAPER SUNLIGHT COLLAGE
+       ======================================================================== -->
+  <section class="editorial-spread" id="introduction">
+    <div class="spread-header-strip reveal-up">
+      <span>APSED V6S · ARCHIVAL EDITION</span>
+      <span>01 / 序 · INTRODUCTION</span>
+      <span>POLARIS SYSTEMS · EST. 2020.09</span>
+    </div>
+
+    <div class="spread-grid">
+      <!-- Vertical Index Rail -->
+      <div class="spread-vertical-rail reveal-up">
+        <div class="rail-num">01</div>
+        <div class="rail-text">INTRODUCTION · PROLOGUE</div>
+      </div>
+
+      <!-- Left Column: Torn Paper Sunlight Collage (Image 3 homage) -->
+      <div class="collage-column">
+        <div class="torn-collage-frame reveal-clip" id="tornCollage" data-cursor="LIGHT">
+          <div class="torn-inner-world">
+            <!-- Golden Sunlight Shadow & Swaying Branches SVG -->
+            <svg class="sunlight-shadow-svg" id="shadowSvg" viewBox="0 0 600 750" preserveAspectRatio="xMidYMid slice">
+              <defs>
+                <radialGradient id="sunGlow" cx="65%" cy="22%" r="60%">
+                  <stop offset="0%" stop-color="#fff4cc" stop-opacity="0.7"/>
+                  <stop offset="45%" stop-color="#f0c75e" stop-opacity="0.25"/>
+                  <stop offset="100%" stop-color="transparent"/>
+                </radialGradient>
+              </defs>
+              <!-- Sunlight Plaster Wall Plane -->
+              <polygon points="150,240 540,180 540,700 180,720" fill="#e0ab43" opacity="0.88"/>
+              <rect x="0" y="0" width="600" height="750" fill="url(#sunGlow)"/>
+              <!-- Traditional Eaves Silhouette -->
+              <path d="M120 230 L550 160 L550 185 L120 255 Z" fill="#1e2226"/>
+              <!-- Tree Branch & Blossoms Silhouette + Cast Shadow -->
+              <g opacity="0.28" fill="#4f3510" transform="translate(28, 120)">
+                <path d="M260 560 C270 430 290 340 340 220 C360 175 405 130 450 90" stroke="#4f3510" stroke-width="14" fill="none" stroke-linecap="round"/>
+                <path d="M295 360 C240 310 210 270 185 215" stroke="#4f3510" stroke-width="8" fill="none" stroke-linecap="round"/>
+                <path d="M325 280 C385 260 435 245 480 210" stroke="#4f3510" stroke-width="7" fill="none" stroke-linecap="round"/>
+                <circle cx="210" cy="240" r="18"/><circle cx="185" cy="215" r="14"/>
+                <circle cx="245" cy="270" r="16"/><circle cx="340" cy="220" r="22"/>
+                <circle cx="410" cy="180" r="20"/><circle cx="460" cy="210" r="15"/>
+                <circle cx="370" cy="150" r="17"/><circle cx="310" cy="190" r="14"/>
+              </g>
+              <!-- Foreground sunlit tree branch against blue sky -->
+              <g>
+                <path d="M570 300 C480 240 410 185 330 70" stroke="#3a3328" stroke-width="11" fill="none" stroke-linecap="round"/>
+                <path d="M445 210 C410 190 360 185 305 190" stroke="#3a3328" stroke-width="5" fill="none" stroke-linecap="round"/>
+                <circle cx="330" cy="70" r="11" fill="#fff3c4"/><circle cx="355" cy="95" r="9" fill="#f7e29c"/>
+                <circle cx="395" cy="130" r="12" fill="#fff3c4"/><circle cx="315" cy="185" r="10" fill="#f7e29c"/>
+                <circle cx="365" cy="175" r="11" fill="#fff3c4"/><circle cx="425" cy="160" r="9" fill="#f7e29c"/>
+                <circle cx="475" cy="195" r="12" fill="#fff3c4"/><circle cx="450" cy="120" r="10" fill="#f7e29c"/>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Jagged Torn Paper Mask SVG Overlay -->
+          <svg class="torn-paper-overlay" viewBox="0 0 600 750" preserveAspectRatio="none">
+            <defs>
+              <filter id="tornDrop" x="-10%" y="-10%" width="120%" height="120%">
+                <feDropShadow dx="2" dy="4" stdDeviation="6" flood-color="#121417" flood-opacity="0.22"/>
+              </filter>
+            </defs>
+            <!-- Outer cream torn paper revealing central polygonal tear -->
+            <path filter="url(#tornDrop)" fill="#f1ede4" fill-rule="evenodd"
+              d="M0 0 H600 V750 H0 Z
+                 M335 28 L315 55 L292 85 L278 118 L245 162 L238 205 L210 245 L195 292 L182 340
+                 L212 385 L228 430 L245 478 L272 528 L308 575 L345 612 L385 648 L435 675 L475 638
+                 L515 595 L538 545 L555 480 L548 410 L562 340 L558 265 L568 195 L555 120 L542 52 L485 18 L410 15 Z" />
+            <!-- Gold & Charcoal Collage Scrap Patches (Reference 3 detail) -->
+            <polygon points="145,195 198,185 205,295 152,302" fill="#d9a441" opacity="0.72"/>
+            <polygon points="525,575 595,540 595,628 532,652" fill="#d9a441" opacity="0.62"/>
+            <rect x="34" y="545" width="26" height="82" fill="#22252a" opacity="0.88"/>
+          </svg>
+
+          <!-- Typewriter Poetic Note on Torn Paper -->
+          <div class="collage-typewriter">
+            same light<br/>
+            another order.<br/>
+            <span style="opacity: 0.55;">— polaris 2020.09</span>
+          </div>
+        </div>
+
+        <!-- Featured Poetic Quote Card -->
+        <div class="collage-quote-card reveal-up" data-parallax="-0.06">
+          <div class="collage-quote-cn">料是青山略输我峥嵘。</div>
+          <div class="collage-quote-meta">
+            <span>APSED V6S · INSCRIPTION</span>
+            <span>NO. 01</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Magazine Preface Prose -->
+      <div class="preface-column">
+        <div class="preface-kicker reveal-up">
+          <span>01 / 序 · INTRODUCTION</span>
+          <span class="preface-kicker-line"></span>
+          <span>Apsed V6S</span>
+        </div>
+
+        <h2 class="preface-title reveal-up">
+          Apsed V6S · 序<br/>
+          <span>The Architecture of Self-Order</span>
+        </h2>
+
+        <div class="preface-prose" id="prefaceProse">
+          <p class="verse-block verse-lead" data-verse>
+            天地辽阔，人生有涯。
+          </p>
+
+          <p class="verse-block" data-verse>
+            世人多循轨而行，也有人将一生托付于外界的刻度。我所求的，不是做谁的标准答案，而是亲手立一套自己的秩序，如<span class="highlight-anchor">北辰居其所</span>，不必喧哗，自有方向。
+          </p>
+
+          <p class="verse-block verse-lead" data-verse>
+            它始于<span class="highlight-anchor">一张课表</span>，终于<span class="highlight-anchor">一整个人生</span>。
+          </p>
+
+          <p class="verse-block" data-verse>
+            由<span class="highlight-anchor">时间的调度</span>，到<span class="highlight-anchor">精力的守护</span>；由<span class="highlight-anchor">情绪的安放</span>，到<span class="highlight-anchor">财富的积累</span>；再到对<span class="highlight-anchor">技术、世界与未来的远眺</span>。
+          </p>
+        </div>
+
+        <div class="editorial-callout reveal-up" data-cursor="POLARIS">
+          <div class="callout-mark">“</div>
+          <div class="callout-text">
+            ADVANCED POLARIS STUDY ENGINE DEMONSTRATION<br/>
+            <span style="font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.14em; color: var(--ochre-glow); text-transform: uppercase;">
+              一套人生的操作系统 · A Personal Life Operating System
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       SECTION 02: MANIFESTO POSTER TRIPTYCH (3D TILT + MOUSE FOLLOW)
+       ======================================================================== -->
+  <section class="poster-gallery-section" id="manifesto">
+    <div class="gallery-spotlight" id="gallerySpotlight"></div>
+
+    <div class="section-top-bar reveal-up">
+      <div>
+        <div class="section-heading-sub">02 / 秩序宣言 · MANIFESTO ARCHIVE</div>
+        <h2 class="section-heading-dark">不必喧哗，自有方向</h2>
+      </div>
+      <div style="font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.14em; color: rgba(241,237,228,0.65);">
+        THREE PILLARS OF POLARIS · INTERACTIVE POSTERS
+      </div>
+    </div>
+
+    <div class="poster-grid">
+      <!-- Poster A -->
+      <article class="poster-card poster-a tilt-card reveal-up" data-cursor="INSPECT">
+        <div class="poster-top-meta">
+          <span>I / SOVEREIGNTY</span>
+          <span>EST. 2020.09</span>
+        </div>
+        <div class="poster-artwork">
+          <div style="display: flex; align-items: center; gap: 1.5rem;">
+            <div class="poster-vertical-cn">不作标准答案</div>
+            <svg width="76" height="180" viewBox="0 0 80 200" fill="none">
+              <circle cx="40" cy="40" r="26" stroke="#e8bf68" stroke-width="1.5"/>
+              <path d="M40 0 V200" stroke="rgba(241,237,228,0.28)" stroke-width="1"/>
+              <path d="M10 150 L40 95 L70 150 Z" fill="#476652" opacity="0.85"/>
+            </svg>
+          </div>
+        </div>
+        <div class="poster-footer">
+          <div class="poster-caption">亲手立一套自己的秩序<br/>而非托付外界刻度</div>
+          <div class="poster-code">ORD-01</div>
+        </div>
+      </article>
+
+      <!-- Poster B -->
+      <article class="poster-card poster-b tilt-card reveal-up" style="transition-delay: 0.1s;" data-cursor="NORTH">
+        <div class="poster-top-meta">
+          <span>II / POLARIS</span>
+          <span>NORTHERN CORE</span>
+        </div>
+        <div class="poster-artwork" style="flex-direction: column; gap: 0.5rem;">
+          <div class="poster-giant-word" style="color: var(--polaris); letter-spacing: -0.04em;">NORTH</div>
+          <svg width="100%" height="120" viewBox="0 0 300 120" preserveAspectRatio="none">
+            <path d="M0 100 L55 55 L110 85 L175 30 L240 75 L300 45 L300 120 L0 120 Z" fill="#182b3d"/>
+            <circle cx="175" cy="18" r="6" fill="#d19b3e"/>
+          </svg>
+        </div>
+        <div class="poster-footer">
+          <div class="poster-caption">如北辰居其所<br/>不必喧哗，自有方向</div>
+          <div class="poster-code">POL-02</div>
+        </div>
+      </article>
+
+      <!-- Poster C -->
+      <article class="poster-card poster-c tilt-card reveal-up" style="transition-delay: 0.2s;" data-cursor="HORIZON">
+        <div class="poster-top-meta">
+          <span>III / CONTINUUM</span>
+          <span>V6S ENGINE</span>
+        </div>
+        <div class="poster-artwork">
+          <div style="text-align: center;">
+            <svg width="140" height="140" viewBox="0 0 140 140">
+              <circle cx="70" cy="70" r="56" fill="#b83b2e" opacity="0.88"/>
+              <rect x="24" y="64" width="92" height="12" fill="#f1ede4"/>
+              <text x="70" y="74" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#121417" letter-spacing="2">V6S // LIFE OS</text>
+            </svg>
+          </div>
+        </div>
+        <div class="poster-footer">
+          <div class="poster-caption">始于一张课表<br/>终于一整个人生</div>
+          <div class="poster-code">LIF-03</div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       SECTION 03: THE EVOLUTION ARCHITECTURE (TRANSITION ENGINE)
+       ======================================================================== -->
+  <section class="architecture-section" id="architecture">
+    <div class="spread-header-strip reveal-up">
+      <span>03 / 系统演进 · SYSTEM EVOLUTION</span>
+      <span>SCHEDULE → LIFE OS</span>
+      <span>INTERACTIVE DIAGRAM</span>
+    </div>
+
+    <div class="arch-layout">
+      <!-- Interactive Step List -->
+      <div class="arch-list" id="archList">
+        <div class="arch-item is-active" data-stage="0" data-cursor="STAGE 00">
+          <span class="arch-index">00 / ORIGIN</span>
+          <div class="arch-title-wrap">
+            <span class="arch-title-cn">一张课表</span>
+            <span class="arch-title-en">THE GENESIS · EST. 2020.09</span>
+          </div>
+          <span class="arch-arrow">→</span>
+        </div>
+
+        <div class="arch-item" data-stage="1" data-cursor="STAGE 01">
+          <span class="arch-index">01 / TIME</span>
+          <div class="arch-title-wrap">
+            <span class="arch-title-cn">时间的调度</span>
+            <span class="arch-title-en">TEMPORAL ORCHESTRATION</span>
+          </div>
+          <span class="arch-arrow">→</span>
+        </div>
+
+        <div class="arch-item" data-stage="2" data-cursor="STAGE 02">
+          <span class="arch-index">02 / ENERGY</span>
+          <div class="arch-title-wrap">
+            <span class="arch-title-cn">精力的守护</span>
+            <span class="arch-title-en">ENERGY STEWARDSHIP</span>
+          </div>
+          <span class="arch-arrow">→</span>
+        </div>
+
+        <div class="arch-item" data-stage="3" data-cursor="STAGE 03">
+          <span class="arch-index">03 / EMOTION</span>
+          <div class="arch-title-wrap">
+            <span class="arch-title-cn">情绪的安放</span>
+            <span class="arch-title-en">EMOTIONAL SANCTUARY</span>
+          </div>
+          <span class="arch-arrow">→</span>
+        </div>
+
+        <div class="arch-item" data-stage="4" data-cursor="STAGE 04">
+          <span class="arch-index">04 / WEALTH</span>
+          <div class="arch-title-wrap">
+            <span class="arch-title-cn">财富的积累</span>
+            <span class="arch-title-en">CAPITAL & VALUE ACCUMULATION</span>
+          </div>
+          <span class="arch-arrow">→</span>
+        </div>
+
+        <div class="arch-item" data-stage="5" data-cursor="STAGE 05">
+          <span class="arch-index">05 / HORIZON</span>
+          <div class="arch-title-wrap">
+            <span class="arch-title-cn">技术、世界与未来的远眺</span>
+            <span class="arch-title-en">TECH, WORLD & FUTURE HORIZON</span>
+          </div>
+          <span class="arch-arrow">→</span>
+        </div>
+      </div>
+
+      <!-- Sticky Transition Preview Monitor -->
+      <div class="arch-stage-sticky reveal-up">
+        <div class="arch-monitor" id="archMonitor">
+          <div class="arch-monitor-bg-num" id="archBgNum">00</div>
+
+          <div class="arch-monitor-top">
+            <span id="archTopLabel">POLARIS MODULE // 00</span>
+            <span>APSED V6S CORE</span>
+          </div>
+
+          <div class="arch-visual-diagram">
+            <svg class="arch-diagram-svg" id="archDiagramSvg" viewBox="0 0 320 180" fill="none">
+              <!-- Dynamically transitioned SVG content via JS -->
+            </svg>
+          </div>
+
+          <div class="arch-monitor-content" id="archMonitorContent">
+            <div class="arch-stage-tag" id="archStageTag">GENESIS NODE · 2020.09</div>
+            <h3 class="arch-stage-heading" id="archStageHeading">始于一张课表</h3>
+            <p class="arch-stage-desc" id="archStageDesc">
+              一切庞大秩序的起点，往往极为朴素。2020年9月，它从一张清晰的课表开始，拒绝随波逐流，为混沌的日常刻下第一道精确的坐标。
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       SCROLL-DRIVEN HORIZONTAL MARQUEE
+       ======================================================================== -->
+  <div class="marquee-band" aria-hidden="true">
+    <div class="marquee-track" id="scrollMarquee">
+      <span>APSED V6S</span><span class="dot">✦</span>
+      <span>ADVANCED POLARIS STUDY ENGINE DEMONSTRATION</span><span class="dot">✦</span>
+      <span>一套人生的操作系统</span><span class="dot">✦</span>
+      <span>A PERSONAL LIFE OPERATING SYSTEM</span><span class="dot">✦</span>
+      <span>POLARIS SYSTEMS · EST. 2020.09</span><span class="dot">✦</span>
+      <span>料是青山略输我峥嵘</span><span class="dot">✦</span>
+      <span>APSED V6S</span><span class="dot">✦</span>
+      <span>如北辰居其所，不必喧哗，自有方向</span><span class="dot">✦</span>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       EPILOGUE FOOTER
+       ======================================================================== -->
+  <footer class="epilogue-footer">
+    <div class="epilogue-center reveal-up">
+      <svg width="42" height="42" viewBox="0 0 100 100" fill="#e8bf68">
+        <path d="M50 0L56 44L100 50L56 56L50 100L44 56L0 50L44 44L50 0Z"/>
+      </svg>
+      <div class="epilogue-sub">APSED V6S · ADVANCED POLARIS STUDY ENGINE DEMONSTRATION</div>
+      <h2 class="epilogue-title">始于一张课表，<br/>终于一整个人生。</h2>
+      <a href="#hero-showcase" class="magnetic-btn magnetic" data-cursor="ZENITH">
+        <span>返回北辰原点 · RETURN TO ZENITH</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 19V5M5 12l7-7 7 7"/>
+        </svg>
+      </a>
+    </div>
+
+    <div class="footer-colophon">
+      <span>POLARIS SYSTEMS · EST. 2020.09</span>
+      <span>A PERSONAL LIFE OPERATING SYSTEM</span>
+      <span>APSED V6S // ALL ORDER RESERVED</span>
+    </div>
+  </footer>
+
+  <!-- ========================================================================
+       JAVASCRIPT INTERACTION & ANIMATION ENGINES
+       ======================================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* ----------------------------------------------------------------------
+         1. PRELOADER & ENTRANCE SEQUENCE
+         ---------------------------------------------------------------------- */
+      const preloader = document.getElementById('preloader');
+      const preloaderCounter = document.getElementById('preloaderCounter');
+      const preloaderBar = document.getElementById('preloaderBar');
+      const heroShowcase = document.getElementById('hero-showcase');
+
+      let loadVal = 0;
+      const loadTimer = setInterval(() => {
+        loadVal += Math.floor(Math.random() * 14) + 8;
+        if (loadVal >= 100) {
+          loadVal = 100;
+          clearInterval(loadTimer);
+          preloaderCounter.textContent = '100';
+          preloaderBar.style.width = '100%';
+          setTimeout(() => {
+            preloader.classList.add('is-done');
+            heroShowcase.classList.add('is-entered');
+          }, 280);
+        } else {
+          preloaderCounter.textContent = String(loadVal).padStart(3, '0');
+          preloaderBar.style.width = loadVal + '%';
+        }
+      }, 42);
+
+      /* ----------------------------------------------------------------------
+         2. CUSTOM MAGNETIC CURSOR & MOUSE FOLLOW SYSTEM
+         ---------------------------------------------------------------------- */
+      const cursorDot = document.getElementById('cursorDot');
+      const cursorRing = document.getElementById('cursorRing');
+      const cursorLabel = document.getElementById('cursorLabel');
+
+      let mouseX = window.innerWidth / 2;
+      let mouseY = window.innerHeight / 2;
+      let ringX = mouseX, ringY = mouseY;
+
+      window.addEventListener('mousemove', (e) => {
+        mouseX = e.clientX;
+        mouseY = e.clientY;
+        cursorDot.style.left = mouseX + 'px';
+        cursorDot.style.top = mouseY + 'px';
+
+        // Update gallery spotlight position
+        const spotlight = document.getElementById('gallerySpotlight');
+        if (spotlight) {
+          const rect = spotlight.parentElement.getBoundingClientRect();
+          if (e.clientY >= rect.top - 100 && e.clientY <= rect.bottom + 100) {
+            spotlight.style.left = (e.clientX - rect.left) + 'px';
+            spotlight.style.top = (e.clientY - rect.top) + 'px';
+            spotlight.style.opacity = '1';
+          } else {
+            spotlight.style.opacity = '0';
+          }
+        }
+      }, { passive: true });
+
+      // Smooth cursor ring interpolation + mouse parallax loop
+      const mouseParallaxEls = document.querySelectorAll('[data-mouse-parallax]');
+      const shadowSvg = document.getElementById('shadowSvg');
+
+      function animateCursorAndMouseLayers() {
+        ringX += (mouseX - ringX) * 0.14;
+        ringY += (mouseY - ringY) * 0.14;
+        cursorRing.style.left = ringX + 'px';
+        cursorRing.style.top = ringY + 'px';
+
+        // Normalized cursor offset (-0.5 to 0.5)
+        const nx = (mouseX / window.innerWidth) - 0.5;
+        const ny = (mouseY / window.innerHeight) - 0.5;
+
+        // Subtle shift on hero layers with mouse
+        mouseParallaxEls.forEach((el) => {
+          const strength = parseFloat(el.getAttribute('data-mouse-parallax')) || 15;
+          const curY = el._scrollOffsetY || 0;
+          el.style.transform = `translate3d(${(nx * strength).toFixed(2)}px, ${(curY + ny * strength * 0.65).toFixed(2)}px, 0)`;
+        });
+
+        // Subtle sunlight branch shadow shift inside torn paper collage
+        if (shadowSvg) {
+          shadowSvg.style.transform = `translate3d(${(nx * -18).toFixed(2)}px, ${(ny * -14).toFixed(2)}px, 0)`;
+        }
+
+        requestAnimationFrame(animateCursorAndMouseLayers);
+      }
+      requestAnimationFrame(animateCursorAndMouseLayers);
+
+      // Contextual cursor states on hoverable elements
+      document.querySelectorAll('[data-cursor]').forEach((el) => {
+        el.addEventListener('mouseenter', () => {
+          document.body.classList.add('cursor-active');
+          cursorLabel.textContent = el.getAttribute('data-cursor');
+        });
+        el.addEventListener('mouseleave', () => {
+          document.body.classList.remove('cursor-active');
+        });
+      });
+
+      // Magnetic button & emblem pull
+      document.querySelectorAll('.magnetic').forEach((el) => {
+        el.addEventListener('mousemove', (e) => {
+          const rect = el.getBoundingClientRect();
+          const dx = e.clientX - (rect.left + rect.width / 2);
+          const dy = e.clientY - (rect.top + rect.height / 2);
+          el.style.transform = `translate(${dx * 0.25}px, ${dy * 0.25}px)`;
+        });
+        el.addEventListener('mouseleave', () => {
+          el.style.transform = '';
+        });
+      });
+
+      // 3D Tilt Cards (Manifesto Poster Wall)
+      document.querySelectorAll('.tilt-card').forEach((card) => {
+        card.addEventListener('mousemove', (e) => {
+          const rect = card.getBoundingClientRect();
+          const x = (e.clientX - rect.left) / rect.width - 0.5;
+          const y = (e.clientY - rect.top) / rect.height - 0.5;
+          card.style.transform = `rotateY(${x * 13}deg) rotateX(${-y * 13}deg) translateY(-6px)`;
+        });
+        card.addEventListener('mouseleave', () => {
+          card.style.transform = 'rotateY(0deg) rotateX(0deg) translateY(0)';
+        });
+      });
+
+      /* ----------------------------------------------------------------------
+         3. INTERACTIVE POLARIS STARFIELD CANVAS (HERO LAYER 0)
+         ---------------------------------------------------------------------- */
+      const canvas = document.getElementById('polaris-canvas');
+      const ctx = canvas.getContext('2d');
+      let stars = [];
+      const STAR_COUNT = 85;
+
+      function resizeCanvas() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        canvas.width = rect.width * window.devicePixelRatio;
+        canvas.height = rect.height * window.devicePixelRatio;
+        ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        stars = Array.from({ length: STAR_COUNT }, () => ({
+          x: Math.random() * rect.width,
+          y: Math.random() * rect.height * 0.72,
+          r: Math.random() * 1.4 + 0.4,
+          alpha: Math.random() * 0.6 + 0.2,
+          pulse: Math.random() * Math.PI * 2
+        }));
+      }
+      resizeCanvas();
+      window.addEventListener('resize', resizeCanvas);
+
+      function drawStars() {
+        const w = canvas.width / window.devicePixelRatio;
+        const h = canvas.height / window.devicePixelRatio;
+        ctx.clearRect(0, 0, w, h);
+
+        // Polaris Anchor (Top-Right Sky)
+        const px = w * 0.84;
+        const py = h * 0.22;
+
+        stars.forEach((s) => {
+          s.pulse += 0.025;
+          const a = s.alpha + Math.sin(s.pulse) * 0.2;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(24, 43, 61, ${Math.max(0.1, a)})`;
+          ctx.fill();
+
+          // Connect nearby stars subtly toward Polaris or cursor
+          const distMouse = Math.hypot(s.x - mouseX, s.y - mouseY);
+          if (distMouse < 130) {
+            ctx.beginPath();
+            ctx.moveTo(s.x, s.y);
+            ctx.lineTo(mouseX, mouseY);
+            ctx.strokeStyle = `rgba(56, 104, 148, ${(1 - distMouse / 130) * 0.28})`;
+            ctx.lineWidth = 0.7;
+            ctx.stroke();
+          }
+        });
+
+        // Draw subtle Polaris compass lines
+        ctx.beginPath();
+        ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = '#d19b3e';
+        ctx.fill();
+
+        requestAnimationFrame(drawStars);
+      }
+      requestAnimationFrame(drawStars);
+
+      /* ----------------------------------------------------------------------
+         4. SCROLL-DRIVEN PARALLAX, NAV VISIBILITY & PROGRESS BAR
+         ---------------------------------------------------------------------- */
+      const scrollProgressBar = document.getElementById('scrollProgressBar');
+      const floatingNav = document.getElementById('floatingNav');
+      const heroParallaxEls = document.querySelectorAll('[data-hero-parallax]');
+      const generalParallaxEls = document.querySelectorAll('[data-parallax]');
+      const scrollMarquee = document.getElementById('scrollMarquee');
+      const verseBlocks = document.querySelectorAll('[data-verse]');
+
+      function onScrollUpdate() {
+        const scrollY = window.scrollY;
+        const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+        const progress = maxScroll > 0 ? scrollY / maxScroll : 0;
+
+        // Top progress bar
+        scrollProgressBar.style.transform = `scaleX(${progress})`;
+
+        // Show floating nav after entering showcase depth
+        if (scrollY > window.innerHeight * 0.35) {
+          floatingNav.classList.add('is-visible');
+        } else {
+          floatingNav.classList.remove('is-visible');
+        }
+
+        // Top Hero Showcase Multi-Layer Parallax
+        const heroHeight = heroShowcase.offsetHeight;
+        const heroProgress = Math.min(Math.max(scrollY / (heroHeight * 0.65), 0), 1.2);
+        heroParallaxEls.forEach((el) => {
+          const speed = parseFloat(el.getAttribute('data-hero-parallax')) || 0;
+          const offsetY = heroProgress * speed * -240;
+          el._scrollOffsetY = offsetY;
+          if (!el.hasAttribute('data-mouse-parallax')) {
+            el.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0)`;
+          }
+        });
+
+        // General Scroll Parallax elements
+        generalParallaxEls.forEach((el) => {
+          const rect = el.getBoundingClientRect();
+          const speed = parseFloat(el.getAttribute('data-parallax')) || 0.1;
+          const offset = (rect.top - window.innerHeight / 2) * speed;
+          el.style.transform = `translate3d(0, ${offset.toFixed(2)}px, 0)`;
+        });
+
+        // Scroll-driven Horizontal Marquee
+        if (scrollMarquee) {
+          const shift = -(scrollY * 0.35) % (scrollMarquee.scrollWidth / 2);
+          scrollMarquee.style.transform = `translate3d(${shift}px, 0, 0)`;
+        }
+
+        // Progressive Verse Illumination
+        verseBlocks.forEach((v) => {
+          const rect = v.getBoundingClientRect();
+          if (rect.top < window.innerHeight * 0.82) {
+            v.classList.add('is-lit');
+          }
+        });
+      }
+
+      window.addEventListener('scroll', () => {
+        requestAnimationFrame(onScrollUpdate);
+      }, { passive: true });
+      onScrollUpdate();
+
+      /* ----------------------------------------------------------------------
+         5. INTERSECTION OBSERVER FOR REVEAL ANIMATIONS
+         ---------------------------------------------------------------------- */
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+          }
+        });
+      }, { threshold: 0.14 });
+
+      document.querySelectorAll('.reveal-up, .reveal-clip').forEach((el) => observer.observe(el));
+
+      /* ----------------------------------------------------------------------
+         6. EVOLUTION ARCHITECTURE INTERACTIVE TRANSITION SYSTEM
+         ---------------------------------------------------------------------- */
+      const stageData = [
+        {
+          num: '00',
+          top: 'POLARIS MODULE // 00',
+          tag: 'GENESIS NODE · EST. 2020.09',
+          title: '始于一张课表',
+          desc: '一切庞大秩序的起点，往往极为朴素。2020年9月，它从一张清晰的课表开始，拒绝随波逐流，为混沌的日常刻下第一道精确的坐标。',
+          svg: `
+            <rect x="45" y="25" width="230" height="130" stroke="#e8bf68" stroke-width="1.5"/>
+            <line x1="45" y1="55" x2="275" y2="55" stroke="rgba(241,237,228,0.3)"/>
+            <line x1="105" y1="25" x2="105" y2="155" stroke="rgba(241,237,228,0.2)"/>
+            <line x1="165" y1="25" x2="165" y2="155" stroke="rgba(241,237,228,0.2)"/>
+            <line x1="225" y1="25" x2="225" y2="155" stroke="rgba(241,237,228,0.2)"/>
+            <rect x="112" y="65" width="46" height="22" fill="#386894"/>
+            <rect x="172" y="96" width="46" height="22" fill="#e8bf68"/>
+            <rect x="52" y="122" width="46" height="22" fill="rgba(241,237,228,0.25)"/>
+          `
+        },
+        {
+          num: '01',
+          top: 'POLARIS MODULE // 01',
+          tag: 'TEMPORAL ORCHESTRATION · 时间',
+          title: '时间的调度',
+          desc: '将模糊的昼夜转化为可编排的节律。不以忙碌标榜勤奋，而让每一段专注、每一次留白都精准对齐内心所求的方向。',
+          svg: `
+            <circle cx="160" cy="90" r="64" stroke="rgba(241,237,228,0.3)" stroke-width="1.5"/>
+            <circle cx="160" cy="90" r="46" stroke="#5c94c7" stroke-width="1.5" stroke-dasharray="6 4"/>
+            <line x1="160" y1="90" x2="160" y2="38" stroke="#e8bf68" stroke-width="2.5"/>
+            <line x1="160" y1="90" x2="202" y2="112" stroke="#f1ede4" stroke-width="2"/>
+            <circle cx="160" cy="90" r="5" fill="#e8bf68"/>
+          `
+        },
+        {
+          num: '02',
+          top: 'POLARIS MODULE // 02',
+          tag: 'ENERGY STEWARDSHIP · 精力',
+          title: '精力的守护',
+          desc: '时间是恒量，精力才是真正的变量。识别消耗与滋养的边界，在高压之下建立可持续的节律，使意志长久而不枯竭。',
+          svg: `
+            <path d="M40 120 Q95 40 160 90 T280 60" stroke="#e8bf68" stroke-width="2.5" fill="none"/>
+            <path d="M40 135 Q110 80 175 110 T280 95" stroke="#5c94c7" stroke-width="1.5" fill="none" stroke-dasharray="4 4"/>
+            <circle cx="160" cy="90" r="22" stroke="rgba(241,237,228,0.4)" fill="rgba(56,104,148,0.2)"/>
+            <circle cx="160" cy="90" r="6" fill="#f1ede4"/>
+          `
+        },
+        {
+          num: '03',
+          top: 'POLARIS MODULE // 03',
+          tag: 'EMOTIONAL SANCTUARY · 情绪',
+          title: '情绪的安放',
+          desc: '秩序并非冷冰冰的机器法则，而是允许脆弱与波澜存在，并予其妥善安放之处。如山间晴雨，皆有归处，不乱方寸。',
+          svg: `
+            <circle cx="160" cy="90" r="58" stroke="rgba(241,237,228,0.22)"/>
+            <circle cx="160" cy="90" r="38" stroke="rgba(232,191,104,0.55)"/>
+            <path d="M90 110 C125 85 195 85 230 110" stroke="#5c94c7" stroke-width="2"/>
+            <path d="M110 128 C140 112 180 112 210 128" stroke="#f1ede4" stroke-width="1.5" opacity="0.6"/>
+            <circle cx="160" cy="60" r="8" fill="#e8bf68"/>
+          `
+        },
+        {
+          num: '04',
+          top: 'POLARIS MODULE // 04',
+          tag: 'CAPITAL ACCUMULATION · 财富',
+          title: '财富的积累',
+          desc: '将认知、时间与复利纳入同一套系统度量。积累不仅是数字的增长，更是抵御风浪、支撑自由选择的底气与城池。',
+          svg: `
+            <rect x="65" y="110" width="32" height="35" fill="rgba(241,237,228,0.25)"/>
+            <rect x="115" y="88" width="32" height="57" fill="#386894"/>
+            <rect x="165" y="64" width="32" height="81" fill="#5c94c7"/>
+            <rect x="215" y="36" width="32" height="109" fill="#e8bf68"/>
+            <path d="M65 102 L131 78 L181 55 L231 25" stroke="#f1ede4" stroke-width="1.5" stroke-dasharray="3 3"/>
+          `
+        },
+        {
+          num: '05',
+          top: 'POLARIS MODULE // 05',
+          tag: 'FUTURE HORIZON · 远眺',
+          title: '技术、世界与未来的远眺',
+          desc: '终于一整个人生。立于自己的秩序之上，抬头望向技术演进的浪潮、广阔的世界与未至的未来——料是青山略输我峥嵘。',
+          svg: `
+            <path d="M25 145 L95 85 L155 115 L220 50 L295 110" stroke="#f1ede4" stroke-width="2" fill="none"/>
+            <path d="M220 12 L224 30 L242 34 L224 38 L220 56 L216 38 L198 34 L216 30 Z" fill="#e8bf68"/>
+            <circle cx="220" cy="34" r="32" stroke="rgba(232,191,104,0.3)" stroke-dasharray="4 4"/>
+            <line x1="25" y1="145" x2="295" y2="145" stroke="rgba(241,237,228,0.35)"/>
+          `
+        }
+      ];
+
+      const archItems = document.querySelectorAll('.arch-item');
+      const archBgNum = document.getElementById('archBgNum');
+      const archTopLabel = document.getElementById('archTopLabel');
+      const archDiagramSvg = document.getElementById('archDiagramSvg');
+      const archMonitorContent = document.getElementById('archMonitorContent');
+      const archStageTag = document.getElementById('archStageTag');
+      const archStageHeading = document.getElementById('archStageHeading');
+      const archStageDesc = document.getElementById('archStageDesc');
+
+      function selectStage(index) {
+        const data = stageData[index];
+        if (!data) return;
+
+        archItems.forEach((item, i) => {
+          item.classList.toggle('is-active', i === index);
+        });
+
+        // Smooth cross-fade transition
+        archMonitorContent.classList.add('is-switching');
+        archDiagramSvg.style.opacity = '0';
+        archDiagramSvg.style.transform = 'scale(0.94)';
+
+        setTimeout(() => {
+          archBgNum.textContent = data.num;
+          archTopLabel.textContent = data.top;
+          archStageTag.textContent = data.tag;
+          archStageHeading.textContent = data.title;
+          archStageDesc.textContent = data.desc;
+          archDiagramSvg.innerHTML = data.svg;
+
+          archMonitorContent.classList.remove('is-switching');
+          archDiagramSvg.style.opacity = '1';
+          archDiagramSvg.style.transform = 'scale(1)';
+        }, 210);
+      }
+
+      // Initialize first stage SVG
+      archDiagramSvg.innerHTML = stageData[0].svg;
+
+      archItems.forEach((item) => {
+        const idx = parseInt(item.getAttribute('data-stage'), 10);
+        item.addEventListener('click', () => selectStage(idx));
+        item.addEventListener('mouseenter', () => selectStage(idx));
+      });
+
+    })();
+  </script>
+</body>
+</html>
